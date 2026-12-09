@@ -299,9 +299,18 @@ function tooltipCfg(t) {
 function baseOptions(t, o = {}) {
   const fmtAxis = o.axisFmt || ((v) => fmt(v));
   const valueAxis = {
-    beginAtZero: o.min == null, min: o.min, max: o.max, stacked: !!o.stacked,
-    grid: { color: t.grid, drawTicks: false }, border: { display: false },
-    ticks: { color: t.ink3, padding: 8, maxTicksLimit: 6, callback: (v) => fmtAxis(v) },
+    beginAtZero: true, 
+    min: o.min, 
+    max: o.max, 
+    stacked: !!o.stacked,
+    grid: { color: t.grid, drawTicks: false }, 
+    border: { display: false },
+    ticks: { 
+      color: t.ink3, 
+      padding: 8, 
+      maxTicksLimit: 6, 
+      callback: (v) => fmtAxis(v) 
+    },
   };
   const catAxis = {
     stacked: !!o.stacked, grid: { display: false }, border: { color: t.line },
@@ -334,8 +343,10 @@ function barDs(t, label, data, color, o = {}) {
     borderSkipped: o.stacked ? false : "start",
     borderWidth: o.stacked ? 1 : 0,
     borderColor: t.surface,
-    maxBarThickness: o.thick || 40,
-    barPercentage: 0.78, categoryPercentage: 0.82,
+    // Quitamos el maxBarThickness para que se adapten al ancho de su columna
+    maxBarThickness: undefined, 
+    barPercentage: 0.9, 
+    categoryPercentage: 0.9,
     order: o.order || 1,
   };
 }

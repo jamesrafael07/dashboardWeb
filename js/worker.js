@@ -103,7 +103,7 @@ function procesarGastos(rows) {
     const dev = sum(colsDev);
     const giro = sum(colsGiro);
     const pago = sum(colsPago);
-    const saldo = pim - dev;
+    const saldo = pim - cert;
 
     // Acumular totales generales
     tPia += pia; tPim += pim; tCert += cert; tCanual += canual;

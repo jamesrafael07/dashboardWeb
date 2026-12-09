@@ -672,19 +672,22 @@ function renderTabla(container, id, def) {
 }
 
 function renderAcordeon(container, id, def) {
-  // Guardar estado de expandido en memoria
   if (!state.expanded) state.expanded = {};
   
-let html = `<div class="tbl-wrap"><table class="tbl">
-        <thead><tr>${def.cols.map((c, i) => `<th style="text-align:${c.num ? 'right' : 'left'}; padding: 10px 12px; background: var(--surface-2); border-bottom: 1px solid var(--line); font-size: 0.72rem; font-weight: 600; color: var(--ink-3); position: sticky; top: 0; z-index: 2;">${c.t}</th>`).join('')}</tr></thead>
+  // Guardamos el scroll actual si la tabla ya existía
+  const wrapExistente = container.querySelector('.tbl-wrap');
+  const scrollTop = wrapExistente ? wrapExistente.scrollTop : 0;
+
+  let html = `<div class="tbl-wrap" style="max-height: 600px; overflow-y: auto;"><table class="tbl">
+    <thead><tr>${def.cols.map((c, i) => `<th style="text-align:${c.num ? 'right' : 'left'}; padding: 10px 12px; background: var(--surface-2); border-bottom: 1px solid var(--line); font-size: 0.72rem; font-weight: 600; color: var(--ink-3); position: sticky; top: 0; z-index: 2;">${c.t}</th>`).join('')}</tr></thead>
     <tbody>`;
     
   def.src.forEach((metaRow) => {
     const isExpanded = state.expanded[metaRow.label];
     const icon = isExpanded ? 'fa-chevron-down' : 'fa-chevron-right';
-    const trClass = isExpanded ? 'meta-row is-open' : 'meta-row';
     
-    html += `<tr class="${trClass}" data-meta="${metaRow.label}">`;
+    // Fila de la Meta
+    html += `<tr class="meta-row" data-meta="${metaRow.label}" style="cursor:pointer; background:var(--surface);">`;
     def.cols.forEach((c, i) => {
       if (i === 0) {
         html += `<td class="name"><span><i class="fas ${icon}" style="width:14px;font-size:0.8rem;color:var(--ink-3);margin-right:6px"></i> Meta ${metaRow.label}</span></td>`;
@@ -694,33 +697,50 @@ let html = `<div class="tbl-wrap"><table class="tbl">
     });
     html += `</tr>`;
     
-    // Filas de clasificadores
-    if (isExpanded) {
-      const rows = metaRow._rows.sort((a, b) => b.pim - a.pim);
-      rows.forEach(r => {
-        html += `<tr class="clasif-row" style="background:var(--surface-2)">`;
-        def.cols.forEach((c, i) => {
-          if (i === 0) {
-            html += `<td class="name" style="padding-left:34px;font-weight:400;color:var(--ink-2)">${esc(r.clasif)}</td>`;
-          } else {
-            html += `<td class="${c.num ? 'num' : ''}">${esc(c.f ? c.f(c.get(r)) : c.get(r))}</td>`;
-          }
-        });
-        html += `</tr>`;
+    // Contenedor de clasificadores (oculto o visible según estado)
+    html += `<tr class="clasif-container" id="clasif-${metaRow.label}" style="display: ${isExpanded ? 'table-row' : 'none'}; background: var(--surface-2);">`;
+    html += `<td colspan="${def.cols.length}" style="padding: 0;">`;
+    html += `<table class="tbl" style="width: 100%;"><tbody>`;
+    
+    const rows = metaRow._rows.sort((a, b) => b.pim - a.pim);
+    rows.forEach(r => {
+      html += `<tr class="clasif-row">`;
+      def.cols.forEach((c, i) => {
+        if (i === 0) {
+          html += `<td class="name" style="width: 500px; min-width: 500px; padding-left:34px; font-weight:400; color:var(--ink-2); white-space: normal; word-break: break-word;">${esc(r.clasif)}</td>`;
+        } else {
+          html += `<td class="${c.num ? 'num' : ''}">${esc(c.f ? c.f(c.get(r)) : c.get(r))}</td>`;
+        }
       });
-    }
+      html += `</tr>`;
+    });
+    html += `</tbody></table></td></tr>`;
   });
   
   html += `</tbody></table></div>`;
   container.innerHTML = html;
+
+  // Restauramos el scroll
+  const nuevoWrap = container.querySelector('.tbl-wrap');
+  if (nuevoWrap) nuevoWrap.scrollTop = scrollTop;
   
-  // Eventos para el acordeón
+  // Evento: solo muestra/oculta sin recargar
   container.querySelectorAll('.meta-row').forEach(tr => {
-    tr.style.cursor = 'pointer';
-    tr.addEventListener('click', () => {
+    tr.addEventListener('click', (e) => {
+      e.preventDefault();
       const meta = tr.dataset.meta;
-      state.expanded[meta] = !state.expanded[meta];
-      renderTabla(container, id, def);
+      const contenedorClasif = document.getElementById(`clasif-${meta}`);
+      const icono = tr.querySelector('i');
+      
+      if (contenedorClasif.style.display === 'none') {
+        contenedorClasif.style.display = 'table-row';
+        icono.className = 'fas fa-chevron-down';
+        state.expanded[meta] = true;
+      } else {
+        contenedorClasif.style.display = 'none';
+        icono.className = 'fas fa-chevron-right';
+        state.expanded[meta] = false;
+      }
     });
   });
 }
@@ -758,26 +778,36 @@ function abrirPanel(btn) {
   const p = $("fpanel");
   const def = dimDef(dim);
   
-  // Filtrar valores vacíos
-  let vals = (state.dims[dim] || []).filter(v => v && v.trim() !== "" && v !== "43");
+  // 1. Filtrar las filas aplicando los otros filtros (para que las opciones se achiquen)
+  const filtrosSinDim = { ...state.filtros };
+  delete filtrosSinDim[dim];
+  const base = filtrar(state.filas, filtrosSinDim);
   
-  // Si es GEN, ordenar por frecuencia. Si es METAS, mantener orden numérico.
+  // 2. Extraer solo las opciones que tienen datos en esa base
+  const counts = new Map();
+  base.forEach((r) => counts.set(r[dim], (counts.get(r[dim]) || 0) + 1));
+  let vals = Array.from(counts.keys()).filter(v => v && v.trim() !== "" && v !== "43");
+  
+  // 3. Ordenar: Genérica de 1 a 6, Metas numéricamente
   if (dim === "gen") {
-    vals = vals.sort((a, b) => a.localeCompare(b, "es", { numeric: true }));
+    vals = vals.sort((a, b) => parseInt(a) - parseInt(b));
+  } else {
+    vals = vals.sort((a, b) => parseInt(a) - parseInt(b));
   }
 
   const cur = state.filtros[dim];
   
+  // 4. Armar el HTML SIN los números al lado
   p.innerHTML = `
     <div class="fp-head"><b>${def.label}</b></div>
     <ul class="fp-list" role="listbox">
       <li><button type="button" role="option" class="fp-opt ${!cur ? "is-sel" : ""}" data-value=""><span>Todos</span></button></li>
       ${vals.map(v => {
-        // Agregar "META " si es el segmentador de metas
         const label = (dim === "metas" || dim === "metas_fn") ? `META ${v}` : v;
         return `<li><button type="button" role="option" class="fp-opt ${v === cur ? "is-sel" : ""}" data-value="${esc(v)}"><span>${esc(label)}</span></button></li>`;
       }).join("")}
     </ul>`;
+    
   p.dataset.dim = dim;
   p.hidden = false;
   fpState = { dim, btn };
@@ -787,7 +817,6 @@ function abrirPanel(btn) {
   p.style.left = Math.min(window.innerWidth - 360 - 10, Math.max(10, r.left)) + "px";
   p.style.top = r.bottom + 8 + "px";
   
-  // Cálculo de altura máxima para que no se salga de la pantalla y permita el scroll
   const espacioAbajo = window.innerHeight - r.bottom - 20;
   p.style.maxHeight = Math.max(250, espacioAbajo) + "px";
 

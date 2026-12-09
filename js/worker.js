@@ -21,37 +21,34 @@ function num(v) {
 }
 
 function procesarGastos(rows) {
-  // Buscar la fila de encabezados (donde aparece ano_eje, sec_func o mto_pia)
+  // Buscar la fila de encabezados
   let hIdx = 0;
   for (let i = 0; i < Math.min(20, rows.length); i++) {
-    if (rows[i] && rows[i].some(c => c && (c.toString().toLowerCase() === "sec_func" || c.toString().toLowerCase() === "mto_pia"))) {
+    if (rows[i] && rows[i].some(c => c && (c.toString().toLowerCase().trim() === "sec_func" || c.toString().toLowerCase().trim() === "ano_eje"))) {
       hIdx = i; break;
     }
   }
-  const headers = (rows[hIdx] || []).map(h => (h || "").toString().trim().toLowerCase());
+  const headers = (rows[hIdx] || []).map(h => (h || "").toString().trim().toUpperCase());
   
-  // Función auxiliar para buscar el índice de una columna por coincidencia parcial
-  const find = (names) => {
-    for (const name of names) {
-      const idx = headers.findIndex(h => h.includes(name));
-      if (idx !== -1) return idx;
-    }
-    return -1;
-  };
+  // Función auxiliar para buscar el índice exacto
+  const findExact = (name) => headers.findIndex(h => h === name);
+  const findPartial = (name) => headers.findIndex(h => h.includes(name));
 
   // Identificar columnas clave
-  const cSecFunc = find(["sec_func"]);
-  const cMeta = find(["meta"]); // Puede haber más de una columna 'meta', priorizamos la que tiene el número
-  const cGenerica = find(["generica", "gen"]); // Para el segmentador GEN
-  const cClasifDet = find(["clasif gasto det", "clasificador"]); 
+  const cSecFunc = findExact("SEC_FUNC");
+  // Buscamos la columna exacta "CLAS GASTO DET" (la que tiene la fórmula 2.6.8...)
+  let cClasifDet = findExact("CLAS GASTO DET");
+  if (cClasifDet === -1) cClasifDet = findPartial("CLAS GASTO DET");
+  
+  const cGenerica = findExact("GENERICA") !== -1 ? findExact("GENERICA") : findPartial("GENERICA");
   
   // Columnas crudas de montos
-  const cPia = find(["mto_pia"]);
-  const cPim = find(["mto_pim"]);
-  const cCert = find(["mto_certificado"]);
-  const cCanual = find(["mto_compro_anual"]);
+  const cPia = findExact("MTO_PIA") !== -1 ? findExact("MTO_PIA") : findPartial("PIA");
+  const cPim = findExact("MTO_PIM") !== -1 ? findExact("MTO_PIM") : findPartial("PIM");
+  const cCert = findExact("MTO_CERTIFICADO") !== -1 ? findExact("MTO_CERTIFICADO") : findPartial("CERT");
+  const cCanual = findExact("MTO_COMPRO_ANUAL") !== -1 ? findExact("MTO_COMPRO_ANUAL") : findPartial("CANUAL");
 
-  // Detectores de rangos para las sumas mensuales (mto_at_comp_01 a _12, etc.)
+  // Detectores de rangos para las sumas mensuales
   const findRange = (prefix) => {
     const out = [];
     for (let i = 1; i <= 12; i++) {
@@ -61,38 +58,35 @@ function procesarGastos(rows) {
     }
     return out;
   };
-  const colsComp = findRange("mto_at_comp");
-  const colsDev = findRange("mto_devenga");
-  const colsGiro = findRange("mto_girado");
-  const colsPago = findRange("mto_pagado");
+  const colsComp = findRange("MTO_AT_COMP");
+  const colsDev = findRange("MTO_DEVENGA");
+  const colsGiro = findRange("MTO_GIRADO");
+  const colsPago = findRange("MTO_PAGADO");
 
   const filas = [];
   let tPia = 0, tPim = 0, tCert = 0, tCanual = 0, tComp = 0, tDev = 0, tGiro = 0, tPago = 0, tSaldo = 0;
-
-  // Metas excluidas (213, 214, 215)
   const METAS_FN = ["213", "214", "215"];
 
   for (let i = hIdx + 1; i < rows.length; i++) {
     const r = rows[i]; if (!r) continue;
 
     let secFunc = norm(r[cSecFunc]);
-    // Filtrar filas sin meta, o que no tengan números
     if (!secFunc || secFunc === "0" || !/\d/.test(secFunc)) continue; 
 
-    // Formatear meta: quitar ceros a la izquierda
     secFunc = secFunc.replace(/^0+/, "") || "0";
+    let esMetaFN = METAS_FN.includes(secFunc);
     
-    // Determinar si es una meta FN
-    let esMetaFN = false;
-    if (METAS_FN.includes(secFunc)) esMetaFN = true;
+    // EL CAMBIO CLAVE: Extraer el texto tal cual viene del Excel
+    let clasif = "SIN CLASIFICADOR";
+    if (cClasifDet !== -1 && r[cClasifDet] !== undefined && r[cClasifDet] !== null) {
+      clasif = r[cClasifDet].toString().trim();
+    }
     
-    // Clasificador
-    let clasif = norm(r[cClasifDet]) || "SIN CLASIFICADOR";
-    
-    // Genérica
-    let gen = norm(r[cGenerica]) || "SIN GENÉRICA";
+    let gen = "SIN GENÉRICA";
+    if (cGenerica !== -1 && r[cGenerica] !== undefined && r[cGenerica] !== null) {
+      gen = r[cGenerica].toString().trim();
+    }
 
-    // Calcular montos
     const pia = num(r[cPia]);
     const pim = num(r[cPim]);
     const cert = num(r[cCert]);
@@ -103,27 +97,19 @@ function procesarGastos(rows) {
     const dev = sum(colsDev);
     const giro = sum(colsGiro);
     const pago = sum(colsPago);
-    const saldo = pim - cert;
+    const saldo = pim - cert; // <-- Corrección que hicimos antes
 
-    // Acumular totales generales
     tPia += pia; tPim += pim; tCert += cert; tCanual += canual;
     tComp += comp; tDev += dev; tGiro += giro; tPago += pago; tSaldo += saldo;
 
     filas.push({
-      secFunc,
-      meta: secFunc, // Alias para compatibilidad con el dashboard
-      esMetaFN,
-      clasif,
-      gen,
+      secFunc, meta: secFunc, esMetaFN, clasif, gen,
       pia, pim, cert, canual, comp, dev, giro, pago, saldo
     });
   }
 
   return {
-    kpis: {
-      pia: tPia, pim: tPim, cert: tCert, canual: tCanual,
-      comp: tComp, dev: tDev, giro: tGiro, pago: tPago, saldo: tSaldo
-    },
+    kpis: { pia: tPia, pim: tPim, cert: tCert, canual: tCanual, comp: tComp, dev: tDev, giro: tGiro, pago: tPago, saldo: tSaldo },
     filas
   };
 }

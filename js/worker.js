@@ -28,6 +28,8 @@ function procesarGastos(rows) {
       hIdx = i; break;
     }
   }
+  
+  // Pasamos los headers a MAYÚSCULAS para buscar de forma segura
   const headers = (rows[hIdx] || []).map(h => (h || "").toString().trim().toUpperCase());
   
   // Función auxiliar para buscar el índice exacto
@@ -36,11 +38,14 @@ function procesarGastos(rows) {
 
   // Identificar columnas clave
   const cSecFunc = findExact("SEC_FUNC");
-  // Buscamos la columna exacta "CLAS GASTO DET" (la que tiene la fórmula 2.6.8...)
-  let cClasifDet = findExact("CLAS GASTO DET");
-  if (cClasifDet === -1) cClasifDet = findPartial("CLAS GASTO DET");
   
-  const cGenerica = findExact("GENERICA") !== -1 ? findExact("GENERICA") : findPartial("GENERICA");
+  // Columnas para construir el CLASIFICADOR
+  const idxTipoTrans = findExact("TIPO_TRANSACCION") !== -1 ? findExact("TIPO_TRANSACCION") : findPartial("TIPO_TRANSACCION");
+  const idxGen = findExact("GENERICA") !== -1 ? findExact("GENERICA") : findPartial("GENERICA");
+  const idxSubGen = findExact("SUBGENERICA") !== -1 ? findExact("SUBGENERICA") : findPartial("SUBGENERICA");
+  const idxSubGenDet = findExact("SUBGENERICA_DET") !== -1 ? findExact("SUBGENERICA_DET") : findPartial("SUBGENERICA_DET");
+  const idxEsp = findExact("ESPECIFICA") !== -1 ? findExact("ESPECIFICA") : findPartial("ESPECIFICA");
+  const idxEspDet = findExact("ESPECIFICA_DET") !== -1 ? findExact("ESPECIFICA_DET") : findPartial("ESPECIFICA_DET");
   
   // Columnas crudas de montos
   const cPia = findExact("MTO_PIA") !== -1 ? findExact("MTO_PIA") : findPartial("PIA");
@@ -60,7 +65,7 @@ function procesarGastos(rows) {
   };
   const colsComp = findRange("MTO_AT_COMP");
   const colsDev = findRange("MTO_DEVENGA");
-  const colsGiro = findRange("MTO_GIRADO");
+  const colsGiro = findRange("MTO_GIRO");
   const colsPago = findRange("MTO_PAGADO");
 
   const filas = [];
@@ -76,17 +81,53 @@ function procesarGastos(rows) {
     secFunc = secFunc.replace(/^0+/, "") || "0";
     let esMetaFN = METAS_FN.includes(secFunc);
     
-    // EL CAMBIO CLAVE: Extraer el texto tal cual viene del Excel
-    let clasif = "SIN CLASIFICADOR";
-    if (cClasifDet !== -1 && r[cClasifDet] !== undefined && r[cClasifDet] !== null) {
-      clasif = r[cClasifDet].toString().trim();
-    }
-    
-    let gen = "SIN GENÉRICA";
-    if (cGenerica !== -1 && r[cGenerica] !== undefined && r[cGenerica] !== null) {
-      gen = r[cGenerica].toString().trim();
-    }
+    // --- RECONSTRUCCIÓN DEL CLASIFICADOR ---
+    // Función que extrae el primer número antes del punto (ej. "6.GASTOS" -> "6")
+    const getCode = (val) => {
+      const s = norm(val);
+      const p = s.indexOf('.');
+      let code = p !== -1 ? s.substring(0, p).trim() : s;
+      // Ignorar montos, ceros o vacíos
+      if (code === "0" || code === "" || code.length > 2 || !isNaN(Number(code)) && code.length > 2) return "";
+      return code;
+    };
 
+    // Función que extrae el texto después del punto (ej. "3.GASTO" -> "GASTO")
+    const getText = (val) => {
+      const s = norm(val);
+      const p = s.indexOf('.');
+      return p !== -1 ? s.substring(p + 1).trim() : s;
+    };
+
+    // Obtener valores de las columnas normales
+    const colTipoTrans = idxTipoTrans !== -1 ? r[idxTipoTrans] : "";
+    const colGen = idxGen !== -1 ? r[idxGen] : "";
+    const colSubGen = idxSubGen !== -1 ? r[idxSubGen] : "";
+    const colSubGenDet = idxSubGenDet !== -1 ? r[idxSubGenDet] : "";
+    const colEsp = idxEsp !== -1 ? r[idxEsp] : "";
+    const colEspDet = idxEspDet !== -1 ? r[idxEspDet] : "";
+
+    // Sacar los códigos numéricos
+    const eTipoTrans = getCode(colTipoTrans);
+    const eGen = getCode(colGen);
+    const eSubGen = getCode(colSubGen);
+    const eSubGenDet = getCode(colSubGenDet);
+    const eEsp = getCode(colEsp);
+    const eEspDet = getCode(colEspDet);
+
+    // Armar el código "esp" (ej. 2.6.2.2.6.2)
+    const esp = [eTipoTrans, eGen, eSubGen, eSubGenDet, eEsp, eEspDet].filter(Boolean).join(".");
+    
+    // Sacar el nombre (texto después del punto de especifica_det)
+    const nombreClasif = getText(colEspDet);
+    
+    // Armar el CLAS GASTO DET final (Código - Nombre)
+    const clasif = esp ? `${esp} - ${nombreClasif}` : "SIN CLASIFICADOR";
+    
+    // La genérica completa para el filtro
+    const gen = norm(colGen);
+
+    // --- CÁLCULO DE MONTOS ---
     const pia = num(r[cPia]);
     const pim = num(r[cPim]);
     const cert = num(r[cCert]);
@@ -97,7 +138,7 @@ function procesarGastos(rows) {
     const dev = sum(colsDev);
     const giro = sum(colsGiro);
     const pago = sum(colsPago);
-    const saldo = pim - cert; // <-- Corrección que hicimos antes
+    const saldo = pim - cert;
 
     tPia += pia; tPim += pim; tCert += cert; tCanual += canual;
     tComp += comp; tDev += dev; tGiro += giro; tPago += pago; tSaldo += saldo;

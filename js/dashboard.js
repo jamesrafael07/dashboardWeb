@@ -680,10 +680,6 @@ function renderTabla(container, id, def) {
 function renderAcordeon(container, id, def) {
   if (!state.expanded) state.expanded = {};
   
-  // Guardamos el scroll actual si la tabla ya existía
-  const wrapExistente = container.querySelector('.tbl-wrap');
-  const scrollTop = wrapExistente ? wrapExistente.scrollTop : 0;
-
   let html = `<div class="tbl-wrap" style="max-height: 600px; overflow-y: auto;"><table class="tbl">
     <thead><tr>${def.cols.map((c, i) => `<th style="text-align:${c.num ? 'right' : 'left'}; padding: 10px 12px; background: var(--surface-2); border-bottom: 1px solid var(--line); font-size: 0.72rem; font-weight: 600; color: var(--ink-3); position: sticky; top: 0; z-index: 2;">${c.t}</th>`).join('')}</tr></thead>
     <tbody>`;
@@ -696,61 +692,46 @@ function renderAcordeon(container, id, def) {
     html += `<tr class="meta-row" data-meta="${metaRow.label}" style="cursor:pointer; background:var(--surface);">`;
     def.cols.forEach((c, i) => {
       if (i === 0) {
-        html += `<td class="name"><span><i class="fas ${icon}" style="width:14px;font-size:0.8rem;color:var(--ink-3);margin-right:6px"></i> Meta ${metaRow.label}</span></td>`;
+        html += `<td class="name" style="width: 300px; min-width: 300px;"><span><i class="fas ${icon}" style="width:14px;font-size:0.8rem;color:var(--ink-3);margin-right:6px"></i> Meta ${metaRow.label}</span></td>`;
       } else {
-        html += `<td class="${c.num ? 'num' : ''}">${esc(c.f ? c.f(c.get(metaRow)) : c.get(metaRow))}</td>`;
+        html += `<td class="${c.num ? 'num' : ''}" style="text-align: right;">${esc(c.f ? c.f(c.get(metaRow)) : c.get(metaRow))}</td>`;
       }
     });
     html += `</tr>`;
     
-    // Contenedor de clasificadores (oculto o visible según estado)
-    html += `<tr class="clasif-container" id="clasif-${metaRow.label}" style="display: ${isExpanded ? 'table-row' : 'none'}; background: var(--surface-2);">`;
-    html += `<td colspan="${def.cols.length}" style="padding: 0;">`;
-    html += `<table class="tbl" style="width: 100%;"><tbody>`;
-    
-    const rows = metaRow._rows.sort((a, b) => b.pim - a.pim);
-    rows.forEach(r => {
-      html += `<tr class="clasif-row">`;
-      def.cols.forEach((c, i) => {
-        if (i === 0) {
-          html += `<td class="name" style="width: 500px; min-width: 500px; padding-left:34px; font-weight:400; color:var(--ink-2); white-space: normal; word-break: break-word;">${esc(r.clasif)}</td>`;
-        } else {
-          html += `<td class="${c.num ? 'num' : ''}">${esc(c.f ? c.f(c.get(r)) : c.get(r))}</td>`;
-        }
+    // Filas de clasificadores (Ocultas por defecto)
+    if (isExpanded) {
+      const rows = metaRow._rows.sort((a, b) => b.pim - a.pim);
+      rows.forEach(r => {
+        html += `<tr class="clasif-row" style="background:var(--surface-2)">`;
+        def.cols.forEach((c, i) => {
+          if (i === 0) {
+            html += `<td class="name" style="width: 300px; min-width: 300px; padding-left:34px; font-weight:400; color:var(--ink-2); white-space: normal; word-break: break-word;">${esc(r.clasif)}</td>`;
+          } else {
+            html += `<td class="${c.num ? 'num' : ''}" style="text-align: right;">${esc(c.f ? c.f(c.get(r)) : c.get(r))}</td>`;
+          }
+        });
+        html += `</tr>`;
       });
-      html += `</tr>`;
-    });
-    html += `</tbody></table></td></tr>`;
+    }
   });
   
   html += `</tbody></table></div>`;
   container.innerHTML = html;
-
-  // Restauramos el scroll
-  const nuevoWrap = container.querySelector('.tbl-wrap');
-  if (nuevoWrap) nuevoWrap.scrollTop = scrollTop;
   
-  // Evento: solo muestra/oculta sin recargar
+  // El evento para abrir/cerrar
   container.querySelectorAll('.meta-row').forEach(tr => {
     tr.addEventListener('click', (e) => {
       e.preventDefault();
       const meta = tr.dataset.meta;
-      const contenedorClasif = document.getElementById(`clasif-${meta}`);
-      const icono = tr.querySelector('i');
+      state.expanded[meta] = !state.expanded[meta];
       
-      if (contenedorClasif.style.display === 'none') {
-        contenedorClasif.style.display = 'table-row';
-        icono.className = 'fas fa-chevron-down';
-        state.expanded[meta] = true;
-      } else {
-        contenedorClasif.style.display = 'none';
-        icono.className = 'fas fa-chevron-right';
-        state.expanded[meta] = false;
-      }
+      const scrollPos = container.querySelector('.tbl-wrap').scrollTop;
+      renderTabla(container, id, def);
+      container.querySelector('.tbl-wrap').scrollTop = scrollPos;
     });
   });
 }
-
 /* =========================== FILTROS =========================== */
 function filtrosActivos() { return FILTER_KEYS.filter((k) => state.filtros[k]); }
 

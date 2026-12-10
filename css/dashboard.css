@@ -674,3 +674,8 @@ body.no-data .filterbar, body.no-data .context, body.no-data #sections { display
 
 .fp-opt:hover { background: var(--surface-2); }
 .fp-check { cursor: pointer; }
+
+/* Forzar alineación en las cabeceras de la tabla del acordeón */
+.tbl th[style*="text-align: right"] {
+    text-align: right !important;
+}

@@ -167,9 +167,15 @@ function groupBy(rows, fn) {
 function filtrar(rows, f) {
   if (!f.metas && !f.metas_fn && !f.gen) return rows;
   return rows.filter((r) => {
-    if (f.metas && r.metas !== f.metas) return false;
-    if (f.metas_fn && r.metas_fn !== f.metas_fn) return false;
-    if (f.gen && r.gen !== f.gen) return false;
+    if (f.metas) {
+      if (Array.isArray(f.metas) ? !f.metas.includes(r.metas) : r.metas !== f.metas) return false;
+    }
+    if (f.metas_fn) {
+      if (Array.isArray(f.metas_fn) ? !f.metas_fn.includes(r.metas_fn) : r.metas_fn !== f.metas_fn) return false;
+    }
+    if (f.gen) {
+      if (Array.isArray(f.gen) ? !f.gen.includes(r.gen) : r.gen !== f.gen) return false;
+    }
     return true;
   });
 }
@@ -749,10 +755,22 @@ function renderAcordeon(container, id, def) {
 function filtrosActivos() { return FILTER_KEYS.filter((k) => state.filtros[k]); }
 
 function fchip(k) {
-  const cur = state.filtros[k], d = dimDef(k);
-  return `<button type="button" class="fchip js-fopen ${cur ? "is-active" : ""}" data-dim="${k}" aria-haspopup="dialog">
+  const cur = state.filtros[k];
+  const d = dimDef(k);
+  let txt = "Todos";
+  let isActive = false;
+  
+  if (cur && Array.isArray(cur)) {
+    if (cur.length === 1) { txt = cur[0]; isActive = true; }
+    else if (cur.length > 1) { txt = `${cur.length} seleccionados`; isActive = true; }
+  } else if (cur) {
+    txt = cur;
+    isActive = true;
+  }
+
+  return `<button type="button" class="fchip js-fopen ${isActive ? "is-active" : ""}" data-dim="${k}" aria-haspopup="dialog">
     <i class="fas ${d.icon}"></i><span class="fchip-label">${d.label}</span>
-    <span class="fchip-value">${cur ? esc(cur) : "Todos"}</span><i class="fas fa-chevron-down fchip-caret"></i></button>`;
+    <span class="fchip-value">${esc(txt)}</span><i class="fas fa-chevron-down fchip-caret"></i></button>`;
 }
 
 function renderFiltros() {
@@ -778,35 +796,40 @@ function abrirPanel(btn) {
   const p = $("fpanel");
   const def = dimDef(dim);
   
-  // 1. Filtrar las filas aplicando los otros filtros (para que las opciones se achiquen)
   const filtrosSinDim = { ...state.filtros };
   delete filtrosSinDim[dim];
   const base = filtrar(state.filas, filtrosSinDim);
   
-  // 2. Extraer solo las opciones que tienen datos en esa base
   const counts = new Map();
   base.forEach((r) => counts.set(r[dim], (counts.get(r[dim]) || 0) + 1));
   let vals = Array.from(counts.keys()).filter(v => v && v.trim() !== "" && v !== "43");
   
-  // 3. Ordenar: Genérica de 1 a 6, Metas numéricamente
-  if (dim === "gen") {
-    vals = vals.sort((a, b) => parseInt(a) - parseInt(b));
-  } else {
+  if (dim === "gen" || dim === "metas" || dim === "metas_fn") {
     vals = vals.sort((a, b) => parseInt(a) - parseInt(b));
   }
 
-  const cur = state.filtros[dim];
+  // El filtro actual puede ser un string o un array
+  let cur = state.filtros[dim] || [];
+  if (!Array.isArray(cur)) cur = [cur];
   
-  // 4. Armar el HTML SIN los números al lado
   p.innerHTML = `
     <div class="fp-head"><b>${def.label}</b></div>
-    <ul class="fp-list" role="listbox">
-      <li><button type="button" role="option" class="fp-opt ${!cur ? "is-sel" : ""}" data-value=""><span>Todos</span></button></li>
+    <ul class="fp-list" role="listbox" style="max-height: 300px; overflow-y: auto;">
       ${vals.map(v => {
         const label = (dim === "metas" || dim === "metas_fn") ? `META ${v}` : v;
-        return `<li><button type="button" role="option" class="fp-opt ${v === cur ? "is-sel" : ""}" data-value="${esc(v)}"><span>${esc(label)}</span></button></li>`;
+        const isSel = cur.includes(v);
+        return `<li>
+          <label class="fp-opt" style="display:flex; align-items:center; cursor:pointer; padding: 8px 10px; border-radius:8px; ${isSel ? 'background:var(--brand-soft); color:var(--brand)' : ''}">
+            <input type="checkbox" class="fp-check" value="${esc(v)}" ${isSel ? 'checked' : ''} style="margin-right:10px; accent-color:var(--brand); width:16px; height:16px;">
+            <span>${esc(label)}</span>
+          </label>
+        </li>`;
       }).join("")}
-    </ul>`;
+    </ul>
+    <div class="fp-foot" style="display:flex; gap:8px; padding:10px;">
+      <button type="button" class="btn-primary js-fp-apply" style="flex:1">Aplicar</button>
+      <button type="button" class="btn-ghost js-fp-clear">Limpiar</button>
+    </div>`;
     
   p.dataset.dim = dim;
   p.hidden = false;
@@ -816,9 +839,8 @@ function abrirPanel(btn) {
   const r = btn.getBoundingClientRect();
   p.style.left = Math.min(window.innerWidth - 360 - 10, Math.max(10, r.left)) + "px";
   p.style.top = r.bottom + 8 + "px";
-  
-  const espacioAbajo = window.innerHeight - r.bottom - 20;
-  p.style.maxHeight = Math.max(250, espacioAbajo) + "px";
+  p.style.maxHeight = "450px"; 
+  p.style.overflow = "hidden";
 
   requestAnimationFrame(() => p.classList.add("show"));
 }
@@ -955,18 +977,37 @@ function engancharEventos() {
     const fo = t.closest(".js-fopen");
     if (fo) { e.stopPropagation(); abrirPanel(fo); return; }
     
-    // Seleccionar opción de filtro
-    const opt = t.closest(".fp-opt");
-    if (opt) {
-      state.filtros[$("fpanel").dataset.dim] = opt.dataset.value;
-      cerrarPanel();
-      render();
-      return;
+    // Evitar que se cierre el panel al hacer clic dentro de él
+    if (t.closest("#fpanel")) {
+      // Botón Aplicar del panel
+      if (t.closest(".js-fp-apply")) {
+        const checks = Array.from($("fpanel").querySelectorAll(".fp-check:checked")).map(c => c.value);
+        state.filtros[$("fpanel").dataset.dim] = checks.length ? checks : "";
+        cerrarPanel();
+        render();
+        return;
+      }
+
+      // Botón Limpiar del panel
+      if (t.closest(".js-fp-clear")) {
+        state.filtros[$("fpanel").dataset.dim] = "";
+        cerrarPanel();
+        render();
+        return;
+      }
+      
+      // Si hacen clic en la etiqueta del checkbox (para que no se cierre el panel)
+      if (t.closest(".fp-opt")) {
+        return; 
+      }
     }
     
-    if (!t.closest("#fpanel") && fpState.dim) cerrarPanel();
+    // Si hace clic fuera del panel, se cierra
+    if (!t.closest("#fpanel") && fpState.dim) {
+      cerrarPanel();
+    }
 
-    // Limpiar filtros
+    // Limpiar TODOS los filtros (el botón general)
     if (t.closest(".js-clear")) {
       state.filtros = {};
       render();

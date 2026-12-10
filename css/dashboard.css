@@ -671,3 +671,6 @@ body.no-data .filterbar, body.no-data .context, body.no-data #sections { display
     background: var(--line-strong);
     border-radius: 4px;
 }
+
+.fp-opt:hover { background: var(--surface-2); }
+.fp-check { cursor: pointer; }

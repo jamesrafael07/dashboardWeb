@@ -65,7 +65,7 @@ function procesarGastos(rows) {
   };
   const colsComp = findRange("MTO_AT_COMP");
   const colsDev = findRange("MTO_DEVENGA");
-  const colsGiro = findRange("MTO_GIRO");
+  const colsGiro = findRange("MTO_GIRADO");
   const colsPago = findRange("MTO_PAGADO");
 
   const filas = [];

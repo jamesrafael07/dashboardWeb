@@ -20,31 +20,34 @@
 <body class="is-loading">
     <a class="skip-link" href="#main">Saltar al contenido</a>
 
-    <header class="topbar">
-        <a class="brand js-go-home" href="index.html" aria-label="SANIPES · Volver al inicio">
-            <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
-            <span class="brand-text"><strong>INABIF</strong><span>Presupuesto · Gestión de Saldos y Ejecución</span></span>
-        </a>
+<header class="topbar">
+    <a class="brand js-go-home" href="index.html" aria-label="INABIF · Volver al inicio">
+        <img class="brand-logo" src="img/logo-peru-minam.png" alt="República del Perú · MINAM" aria-hidden="true">
+        <span class="brand-text">
+            <strong>INABIF</strong>
+            <span>Presupuesto · Gestión de Saldos y Ejecución</span>            
+        </span>
+    </a>
 
-        <nav class="crumbs" id="crumbs" aria-label="Lo que estás viendo"></nav>
+    <nav class="crumbs" id="crumbs" aria-label="Lo que estás viendo"></nav>
 
-        <div class="topbar-right">
-            <div class="sync" id="syncStatus" title="Estado de sincronización con Supabase">
-                <span class="sync-dot"></span>
-                <span class="sync-text" id="syncText">Conectando…</span>
-            </div>
-            <button type="button" class="btn-tool js-refresh" id="btnRefresh" title="Volver a leer Supabase (tecla R)">
-                <i class="fas fa-rotate"></i><span>Actualizar</span>
-            </button>
-            <button type="button" class="icon-btn" id="btnTheme" title="Cambiar tema (tecla T)" aria-label="Cambiar tema">
-                <i class="fas fa-moon"></i>
-            </button>
-            <a class="btn-home js-go-home" href="index.html">
-                <i class="fas fa-arrow-left btn-home-arrow" aria-hidden="true"></i>
-                <span>Volver al inicio</span>
-            </a>
+    <div class="topbar-right">
+        <div class="sync" id="syncStatus" title="Estado de sincronización con Supabase">
+            <span class="sync-dot"></span>
+            <span class="sync-text" id="syncText">Conectando…</span>
         </div>
-    </header>
+        <button type="button" class="btn-tool js-refresh" id="btnRefresh" title="Volver a leer Supabase (tecla R)">
+            <i class="fas fa-rotate"></i><span>Actualizar</span>
+        </button>
+        <button type="button" class="icon-btn" id="btnTheme" title="Cambiar tema (tecla T)" aria-label="Cambiar tema">
+            <i class="fas fa-moon"></i>
+        </button>
+        <a class="btn-home js-go-home" href="index.html">
+            <i class="fas fa-arrow-left btn-home-arrow" aria-hidden="true"></i>
+            <span>Volver al inicio</span>
+        </a>
+    </div>
+</header>
 
     <div class="shell">
         <aside class="sidebar">
